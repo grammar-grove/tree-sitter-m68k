@@ -1,0 +1,163 @@
+==================
+Bit fields
+==================
+	bfextu d0{d1:4},d2
+	bfins d3,(a0){0:8}
+---
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (data_register)
+      (bit_field
+        offset: (data_register)
+        width: (decimal_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (data_register)
+      (indirect_address
+        register: (address_register))
+      (bit_field
+        offset: (decimal_literal)
+        width: (decimal_literal)))))
+
+==================
+Suppressed registers
+==================
+	move.l (zpc),d0
+	move.l (4,zd0.w),d0
+---
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (indirect_address
+        register: (named_register))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (offset_address_idx
+        offset: (decimal_literal)
+        idx: (idx
+          register: (data_register)
+          size: (size)))
+      (data_register))))
+
+==================
+Identifiers with non-ASCII letters
+==================
+Größe	equ	4
+	move.w	#Größe,d0
+---
+
+(source_file
+  (symbol_definition
+    name: (symbol)
+    mnemonic: (directive_mnemonic)
+    value: (decimal_literal))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (immediate_value
+        value: (symbol))
+      (data_register))))
+
+==================
+Closing keywords in the first column
+==================
+IntsOff:	macro
+	nop
+endm
+	ifd DEBUG
+	nop
+endc
+	rept 2
+	nop
+endr
+---
+
+(source_file
+  (macro_definition
+    name: (symbol)
+    (control_mnemonic)
+    body: (element_list
+      (instruction
+        mnemonic: (instruction_mnemonic)))
+    (control_mnemonic))
+  (conditional
+    mnemonic: (control_mnemonic)
+    test: (symbol)
+    consequent: (element_list
+      (instruction
+        mnemonic: (instruction_mnemonic)))
+    (control_mnemonic))
+  (repeat
+    (control_mnemonic)
+    count: (decimal_literal)
+    body: (element_list
+      (instruction
+        mnemonic: (instruction_mnemonic)))
+    (control_mnemonic)))
+
+==================
+Numbered local labels
+==================
+.6	rts
+.7:	nop
+---
+
+(source_file
+  (label
+    name: (symbol))
+  (instruction
+    mnemonic: (instruction_mnemonic))
+  (label
+    name: (symbol))
+  (instruction
+    mnemonic: (instruction_mnemonic)))
+
+==================
+Fill value of ds, imported macro names and file names
+==================
+	ds.l	16,0
+	xref	_lvo\1
+	ItemSprite coin,sprite_coin-0.bin
+---
+
+(source_file
+  (data_space
+    mnemonic: (directive_mnemonic)
+    size: (size)
+    length: (decimal_literal)
+    fill: (decimal_literal))
+  (external_reference
+    mnemonic: (directive_mnemonic)
+    symbols: (symbol_list
+      (interpolated
+        (macro_arg))))
+  (macro_call
+    name: (symbol)
+    arguments: (argument_list
+      (symbol)
+      (path))))
+
+==================
+Blanks at the end of a file
+==================
+	dc.l	0	
+---
+
+(source_file
+  (data_constant
+    mnemonic: (directive_mnemonic)
+    size: (size)
+    values: (expression_list
+      (decimal_literal))))

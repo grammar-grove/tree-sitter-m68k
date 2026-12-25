@@ -23,8 +23,9 @@ The grammar follows the Motorola syntax of Amiga and Atari assemblers such as va
 base and outer displacement addressing modes. GNU as syntax and C preprocessor directives are not parsed; `|` starts a
 comment only at the start of a line, and is a binary or elsewhere.
 
-Not supported: suppressed `z` registers (`zpc`, `zd0`), bit field suffixes (`{4:8}`), and identifiers with non-ASCII
-letters.
+As in those assemblers, a blank ends the operand field, so the rest of the line is a comment: `if \1 != 0` tests `\1`.
+A mnemonic in the first column is read as a label, except for the keywords that close or split a block (`endm`,
+`endc`, `endif`, `endr`, `else`).
 
 ## Develop
 

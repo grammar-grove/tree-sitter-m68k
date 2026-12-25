@@ -70,6 +70,8 @@
   ")+"
   "["
   "]"
+  "{"
+  "}"
 ] @punctuation.bracket
 
 (section) @namespace

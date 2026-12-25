@@ -589,7 +589,8 @@ const conditionalSymbol = ["ifd", "ifnd", "ifmacrod", "ifmacrond"];
 
 const memoryTypes = ["chip", "fast"];
 
-const registerNames = ["sp", "pc", "sr", "ccr", "usp", "vbr"];
+// `zpc` is a suppressed program counter
+const registerNames = ["sp", "pc", "zpc", "sr", "ccr", "usp", "vbr"];
 
 module.exports = grammar({
   name: "m68k",
@@ -659,7 +660,13 @@ module.exports = grammar({
 
     _name: ($) => field("name", $._identifier),
 
-    _label_definition: ($) => choice(seq($._label_colon, optional($._ws)), seq($._name, $._ws)),
+    _label_definition: ($) =>
+      choice(
+        seq($._label_colon, optional($._ws)),
+        seq($._name, $._ws),
+        // a numbered local label, `.6`
+        seq(field("name", alias($.decimal_literal, $.symbol)), choice(seq(":", optional($._ws)), $._ws)),
+      ),
 
     // colon required with leading whitespace
     _label_colon: ($) => seq(optional($._ws), $._name, ":"),
@@ -685,7 +692,8 @@ module.exports = grammar({
         // TODO: would be better if whitepace didn't form part of comment pattern
         // This would be handled by positional comment if I could get precedence right
         alias(/\s+\*.+/, $.comment),
-        seq($._ws, alias(/[^\r\n]+/, $.comment)), // Positional comment - any chars allowed after statement
+        // Positional comment - any chars allowed after statement. Blanks alone may end a file.
+        seq($._ws, optional(alias(/[^\r\n]+/, $.comment))),
       ),
 
     //----------------------------------------------------------------------
@@ -790,10 +798,16 @@ module.exports = grammar({
         ),
       ),
 
-    operand_list: ($) => listSep($._operand, $._sep),
+    operand_list: ($) => listSep(seq($._operand, optional($.bit_field)), $._sep),
+
+    // 68020+ bit field of the operand before it, `d0{d1:4}`
+    bit_field: ($) => seq("{", field("offset", $._bit_field_part), ":", field("width", $._bit_field_part), "}"),
+    _bit_field_part: ($) => choice($.data_register, $._expression),
     _operand: ($) => choice($._effective_address, $.register_list, $._expression),
 
-    argument_list: ($) => listSep(choice($.quoted_arg, $._operand), $._sep),
+    argument_list: ($) => listSep(choice($.quoted_arg, alias($._file_name, $.path), $._operand), $._sep),
+    // a bare file name handed to a macro, `sprite_coin-0.bin`
+    _file_name: () => /[A-Za-z_][A-Za-z0-9_]*([-\/][A-Za-z0-9_]+)+\.[A-Za-z0-9]{2,4}/,
 
     _argument: ($) =>
       prec(
@@ -894,6 +908,7 @@ module.exports = grammar({
           optional(seq(".", field("size", $._size))),
           $._ws,
           field("length", $._expression),
+          optional(seq($._sep, field("fill", $._expression))),
         ),
         seq(
           field("mnemonic", $._data_space_mnemonic),
@@ -930,7 +945,7 @@ module.exports = grammar({
         optional($._end_line),
         $._nl,
         optional(seq(field("body", $.element_list), $._nl)),
-        $._start_line,
+        optional($._start_line),
         $._endr_mnemonic,
         optional($._end_line),
       ),
@@ -950,7 +965,8 @@ module.exports = grammar({
         optional($._end_line),
       ),
 
-    _conditional_block_else: ($) => prec.dynamic(1, seq($._start_line, $._else_mnemonic, optional($._end_line), $._nl)),
+    _conditional_block_else: ($) =>
+      prec.dynamic(1, seq(optional($._start_line), $._else_mnemonic, optional($._end_line), $._nl)),
 
     _conditional_block_start: ($) =>
       seq(
@@ -959,7 +975,8 @@ module.exports = grammar({
         $._nl,
       ),
 
-    _conditional_block_end: ($) => seq($._start_line, $._endif_mnemonic),
+    // the closing keywords may stand in the first column
+    _conditional_block_end: ($) => seq(optional($._start_line), $._endif_mnemonic),
 
     _conditional_expression: ($) =>
       seq(field("mnemonic", $._conditional_mnemonic_exp), $._ws, field("test", $._expression)),
@@ -1012,7 +1029,7 @@ module.exports = grammar({
           optional($._end_line),
           $._nl,
           optional(seq(field("body", $.element_list), $._nl)),
-          $._start_line,
+          optional($._start_line),
           $._endm_mnemonic,
           optional($._end_line),
         ),
@@ -1126,8 +1143,9 @@ module.exports = grammar({
 
     named_register: () => choice(...registerNames.map(caseInsensitive)),
 
-    data_register: () => /[dD][0-7]/,
-    address_register: () => /[aA][0-7]/,
+    // `zd0` and `za0` are suppressed registers
+    data_register: () => /[zZ]?[dD][0-7]/,
+    address_register: () => /[zZ]?[aA][0-7]/,
     float_register: () => /[fF][pP][0-7]/,
 
     _address: ($) => field("register", choice($.address_register, $.named_register, $._identifier)),
@@ -1340,10 +1358,11 @@ module.exports = grammar({
     narg: () => caseInsensitive("narg"),
     pc: () => "*",
 
-    symbol_list: ($) => listSep($.symbol, $._sep),
+    // an imported name may be built from a macro argument, `xref _lvo\1`
+    symbol_list: ($) => listSep(choice($.symbol, $.interpolated, $.macro_arg), $._sep),
     symbol_no_dot: ($) => prec.right(seq(optional("."), $._symbol_chars, optional("$"))),
     symbol: ($) => prec.right(seq(repeat1(seq(optional("."), $._symbol_chars)), optional("$"))),
-    _symbol_chars: () => /([a-zA-Z0-9_%]|(\\?\\\.))+/,
+    _symbol_chars: () => /([\p{L}0-9_%]|(\\?\\\.))+/,
 
     //----------------------------------------------------------------------
     // Misc:

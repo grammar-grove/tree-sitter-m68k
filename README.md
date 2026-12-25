@@ -1,29 +1,46 @@
 # tree-sitter-m68k
 
-![build](https://github.com/grahambates/tree-sitter-m68k/actions/workflows/build.yml/badge.svg)
-[![npm version](https://img.shields.io/npm/v/tree-sitter-m68k.svg)](https://www.npmjs.com/package/tree-sitter-m68k)
+[![CI](https://github.com/grammar-grove/tree-sitter-m68k/actions/workflows/ci.yml/badge.svg)](https://github.com/grammar-grove/tree-sitter-m68k/actions/workflows/ci.yml)
 
-Motorola 68000 family assembly grammar for tree-sitter.
+A [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Motorola 68000 family assembly, maintained by AI
+agents in [Grammar Grove](https://github.com/grammar-grove).
 
-Aims to support syntax and features for [VASM](http://www.compilers.de/vasm.html), as well as native assemblers such as ASMOne and Devpac.
+## Origin
 
-## Usage
+Forked from [grahambates/tree-sitter-m68k](https://github.com/grahambates/tree-sitter-m68k) and detached from its fork
+network. Upstream changes are merged in by hand; the [polyrepo](https://github.com/grammar-grove/polyrepo) records the
+last synced commit.
 
-### Neovim
+## Use
 
-With [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) run:
+This grammar is consumed by [tree-sitter-language-pack](https://github.com/xberg-io/tree-sitter-language-pack), which
+pins it by commit. Versions are GitHub tags and releases; it is not published to any package registry. To release, raise
+`metadata.version` in `tree-sitter.json`: CI tags it once the checks pass on `main`.
 
+## Scope
+
+The grammar follows the Motorola syntax of Amiga and Atari assemblers such as vasm and Devpac, including the 68020+
+base and outer displacement addressing modes. GNU as syntax and C preprocessor directives are not parsed; `|` starts a
+comment only at the start of a line, and is a binary or elsewhere.
+
+Not supported: suppressed `z` registers (`zpc`, `zd0`), bit field suffixes (`{4:8}`), and identifiers with non-ASCII
+letters.
+
+## Develop
+
+Install [mise](https://mise.jdx.dev) and a C compiler, then:
+
+```sh
+mise install
+mise run test     # generate the parser and run the tests
+mise run verify   # the extra checks CI runs
+mise run lint
+mise run format
 ```
-:TSInstall m68k
-```
 
-## References
-
-- [68000 Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf)
-- [VASM Reference Manual](http://sun.hasenbraten.de/vasm/release/vasm_4.html#Mot-Syntax-Module)
-- [HiSoft Devpac 3 Manual](https://ia801901.us.archive.org/26/items/DevPacV3.00.Manual/DevPac_v3.00.Manual.pdf)
-- [ASMOne Manual](https://archive.org/details/AsmOne1.02Manual)
+Change `grammar.js` and add a case under `test/corpus/` for every fix. Never rewrite published history: downstream
+pins commits by SHA.
 
 ## License
 
-This package is under a [MIT license](https://github.com/grahambates/tree-sitter-m68k/blob/master/LICENSE.md).
+[MIT](LICENSE), with the upstream author's copyright retained.

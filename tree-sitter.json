@@ -1,0 +1,26 @@
+{
+  "grammars": [
+    {
+      "name": "m68k",
+      "camelcase": "M68k",
+      "scope": "source.m68k",
+      "path": ".",
+      "file-types": ["asm", "ASM", "s", "S", "i", "I"],
+      "highlights": "queries/highlights.scm",
+      "folds": "queries/folds.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Motorola 68000 family assembly grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Graham Bates"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/grammar-grove/tree-sitter-m68k"
+    }
+  }
+}

@@ -172,3 +172,30 @@ Macro symbols as size
         size: (macro_arg))
       (data_register)))
 )
+
+================================================================================
+Numbered local label with a macro counter
+================================================================================
+
+	bhi	.1\@
+	bra	.1\\@
+.l\@:
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (interpolated
+        (decimal_literal)
+        (macro_arg))))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (interpolated
+        (decimal_literal)
+        (macro_arg))))
+  (label
+    name: (interpolated
+      (macro_arg))))

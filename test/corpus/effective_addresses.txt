@@ -368,3 +368,200 @@ Register list
           (register_range from: (data_register) to: (register_number)))
       (indirect_address_predec register: (named_register))))
 )
+
+================================================================================
+68020 base displacement and suppressed base
+================================================================================
+
+	move.l	($1000.l,a0,d0.w*4),d1
+	move.l	(16,d0.l*2),d1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (offset_address_idx
+        offset: (hexadecimal_literal)
+        size: (size)
+        register: (address_register)
+        idx: (idx
+          register: (data_register)
+          size: (size)
+          scale: (decimal_literal)))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (offset_address_idx
+        offset: (decimal_literal)
+        idx: (idx
+          register: (data_register)
+          size: (size)
+          scale: (decimal_literal)))
+      (data_register))))
+
+================================================================================
+68020 memory indirect
+================================================================================
+
+	move.l	([a0]),d0
+	move.l	([$10,a0],d1.w*4,8),d2
+	move.l	([8,a0,d1],4),d2
+	move.l	([8,pc,d0.l]),d2
+	move.l	([4.w,a1],$100.l),d2
+	move.l	([table],d0),d1
+	move.l	([a0],outer),d1
+	move.l	([d0.w*2],4),d1
+	jmp	([jumps.l,pc,d0.w*4])
+	move.l	([4+2],a0),d0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        register: (address_register))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (hexadecimal_literal)
+        register: (address_register)
+        idx: (idx
+          register: (data_register)
+          size: (size)
+          scale: (decimal_literal))
+        outer_displacement: (decimal_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (decimal_literal)
+        register: (address_register)
+        idx: (idx
+          register: (data_register))
+        outer_displacement: (decimal_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (decimal_literal)
+        register: (named_register)
+        idx: (idx
+          register: (data_register)
+          size: (size)))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (decimal_literal)
+        size: (size)
+        register: (address_register)
+        outer_displacement: (hexadecimal_literal)
+        size: (size))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (symbol)
+        idx: (idx
+          register: (data_register)))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        register: (address_register)
+        outer_displacement: (symbol))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        idx: (idx
+          register: (data_register)
+          size: (size)
+          scale: (decimal_literal))
+        outer_displacement: (decimal_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (symbol)
+        register: (named_register)
+        idx: (idx
+          register: (data_register)
+          size: (size)
+          scale: (decimal_literal)))))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (memory_indirect
+        base_displacement: (binary_expression
+          left: (decimal_literal)
+          operator: (operator)
+          right: (decimal_literal))
+        idx: (idx
+          register: (address_register)))
+      (data_register))))
+
+================================================================================
+Bracketed expression before a base register
+================================================================================
+
+	move.l	[4+2](a0),d0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (offset_address
+        offset: (parenthesized_expression
+          (binary_expression
+            left: (decimal_literal)
+            operator: (operator)
+            right: (decimal_literal)))
+        register: (address_register))
+      (data_register))))
+
+================================================================================
+A register name as an absolute address
+================================================================================
+
+	lea.l	(USP).l,a0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (absolute_value
+        value: (symbol)
+        size: (size))
+      (address_register))))

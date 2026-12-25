@@ -154,6 +154,10 @@
           "named": true
         },
         {
+          "type": "memory_indirect",
+          "named": true
+        },
+        {
           "type": "named_register",
           "named": true
         },
@@ -1864,6 +1868,10 @@
       "required": true,
       "types": [
         {
+          "type": "decimal_literal",
+          "named": true
+        },
+        {
           "type": "macro_arg",
           "named": true
         }
@@ -2104,6 +2112,182 @@
     }
   },
   {
+    "type": "memory_indirect",
+    "named": true,
+    "fields": {
+      "base_displacement": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "binary_expression",
+            "named": true
+          },
+          {
+            "type": "binary_literal",
+            "named": true
+          },
+          {
+            "type": "carg",
+            "named": true
+          },
+          {
+            "type": "decimal_literal",
+            "named": true
+          },
+          {
+            "type": "hexadecimal_literal",
+            "named": true
+          },
+          {
+            "type": "interpolated",
+            "named": true
+          },
+          {
+            "type": "macro_arg",
+            "named": true
+          },
+          {
+            "type": "narg",
+            "named": true
+          },
+          {
+            "type": "octal_literal",
+            "named": true
+          },
+          {
+            "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "pc",
+            "named": true
+          },
+          {
+            "type": "reptn",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          },
+          {
+            "type": "symbol",
+            "named": true
+          },
+          {
+            "type": "unary_expression",
+            "named": true
+          }
+        ]
+      },
+      "idx": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "idx",
+            "named": true
+          }
+        ]
+      },
+      "outer_displacement": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "binary_expression",
+            "named": true
+          },
+          {
+            "type": "binary_literal",
+            "named": true
+          },
+          {
+            "type": "carg",
+            "named": true
+          },
+          {
+            "type": "decimal_literal",
+            "named": true
+          },
+          {
+            "type": "hexadecimal_literal",
+            "named": true
+          },
+          {
+            "type": "interpolated",
+            "named": true
+          },
+          {
+            "type": "macro_arg",
+            "named": true
+          },
+          {
+            "type": "narg",
+            "named": true
+          },
+          {
+            "type": "octal_literal",
+            "named": true
+          },
+          {
+            "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "pc",
+            "named": true
+          },
+          {
+            "type": "reptn",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          },
+          {
+            "type": "symbol",
+            "named": true
+          },
+          {
+            "type": "unary_expression",
+            "named": true
+          }
+        ]
+      },
+      "register": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "address_register",
+            "named": true
+          },
+          {
+            "type": "named_register",
+            "named": true
+          }
+        ]
+      },
+      "size": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "macro_arg",
+            "named": true
+          },
+          {
+            "type": "size",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "memory_type",
     "named": true,
     "fields": {}
@@ -2309,7 +2493,7 @@
       },
       "register": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "address_register",
@@ -2345,6 +2529,20 @@
           },
           {
             "type": "symbol",
+            "named": true
+          }
+        ]
+      },
+      "size": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "macro_arg",
+            "named": true
+          },
+          {
+            "type": "size",
             "named": true
           }
         ]
@@ -2551,6 +2749,10 @@
         },
         {
           "type": "macro_arg",
+          "named": true
+        },
+        {
+          "type": "memory_indirect",
           "named": true
         },
         {
@@ -2807,6 +3009,10 @@
         },
         {
           "type": "macro_arg",
+          "named": true
+        },
+        {
+          "type": "memory_indirect",
           "named": true
         },
         {
@@ -3326,6 +3532,7 @@
   {
     "type": "source_file",
     "named": true,
+    "root": true,
     "fields": {},
     "children": {
       "multiple": true,
@@ -3925,6 +4132,10 @@
   },
   {
     "type": "\\@@",
+    "named": false
+  },
+  {
+    "type": "\\\\@",
     "named": false
   },
   {

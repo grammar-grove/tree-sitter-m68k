@@ -386,3 +386,71 @@ Data space
     size: (size)
     length: (decimal_literal))
 )
+
+================================================================================
+JRA alias
+================================================================================
+
+	jra	loop
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    operands: (operand_list
+      (symbol))))
+
+================================================================================
+Pipe comments
+================================================================================
+
+| gas comment
+   | indented
+	move.w	#A|B,d0	| trailing
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (comment)
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (immediate_value
+        value: (binary_expression
+          left: (symbol)
+          operator: (operator)
+          right: (symbol)))
+      (data_register)))
+  (comment))
+
+================================================================================
+Positional comment after a macro call
+================================================================================
+
+	CALL IoErr		end of file?
+	make_dots C1,C2,-1000			floor 0
+	foo	; x
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (macro_call
+    name: (symbol)
+    arguments: (argument_list
+      (symbol)))
+  (comment)
+  (macro_call
+    name: (symbol)
+    arguments: (argument_list
+      (symbol)
+      (symbol)
+      (unary_expression
+        operator: (operator)
+        operand: (decimal_literal))))
+  (comment)
+  (macro_call
+    name: (symbol))
+  (comment))

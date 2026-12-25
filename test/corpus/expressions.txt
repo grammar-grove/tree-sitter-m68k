@@ -190,3 +190,43 @@ label = *+2
           operator: (operator)
           right: (decimal_literal)))
 )
+
+================================================================================
+Lone backslash in a string
+================================================================================
+
+	cmpi.b	#'\',d0
+	cmpi.b	#'x',d0
+	cmp.b	#'\'',d0
+	dc.b	'\'abc',0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (immediate_value
+        value: (string_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (immediate_value
+        value: (string_literal))
+      (data_register)))
+  (instruction
+    mnemonic: (instruction_mnemonic)
+    size: (size)
+    operands: (operand_list
+      (immediate_value
+        value: (string_literal))
+      (data_register)))
+  (data_constant
+    mnemonic: (directive_mnemonic)
+    size: (size)
+    values: (expression_list
+      (string_literal)
+      (decimal_literal))))

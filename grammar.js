@@ -9,7 +9,7 @@ const binaryOperators = [
   choice("<", ">", ">=", "<="),
   choice("+", "-"),
   choice("*", "/", "%", "//"),
-  "!",
+  choice("|", "!"),
   choice("^", "~"),
   "&",
   choice("<<", ">>"),
@@ -510,15 +510,7 @@ const instructions = [
   "ftwotox",
 ];
 
-const instructionsNoOperands = [
-  "nop",
-  "reset",
-  "rte",
-  "rtr",
-  "rts",
-  "trapv",
-  "illegal",
-];
+const instructionsNoOperands = ["nop", "reset", "rte", "rtr", "rts", "trapv", "illegal"];
 
 const directives = [
   "align",
@@ -590,17 +582,7 @@ const sectionTypes = [
   "dseg",
 ];
 
-const conditionalExp = [
-  "if",
-  "ifeq",
-  "ifne",
-  "ifgt",
-  "ifge",
-  "iflt",
-  "ifle",
-  "ifb",
-  "ifnb",
-];
+const conditionalExp = ["if", "ifeq", "ifne", "ifgt", "ifge", "iflt", "ifle", "ifb", "ifnb"];
 const conditionalNoop = ["if1", "if2", "ifp1"];
 const conditionalComp = ["ifc", "ifnc"];
 const conditionalSymbol = ["ifd", "ifnd", "ifmacrod", "ifmacrond"];
@@ -619,27 +601,19 @@ module.exports = grammar({
   conflicts: ($) => [
     [$.element_list],
     [$._start_line, $._label_colon, $.external_label],
+    [$.memory_indirect, $.parenthesized_expression],
   ],
 
-  inline: ($) => [$._address],
+  inline: ($) => [$._address, $._displacement, $._base_displacement, $._outer_displacement],
 
   rules: {
-    source_file: ($) =>
-      seq(optional($._nl), prec.left(listSep($._element, $._nl))),
+    source_file: ($) => seq(optional($._nl), prec.left(listSep($._element, $._nl))),
 
     element_list: ($) => listSep($._element, $._nl),
 
-    _element: ($) =>
-      choice(
-        $._definition,
-        $._statement,
-        $._standalone_label,
-        $._standalone_comment,
-        $._block
-      ),
+    _element: ($) => choice($._definition, $._statement, $._standalone_label, $._standalone_comment, $._block),
 
-    _standalone_label: ($) => seq(
-      choice($._label, alias($._name, $.label)), optional($.comment)),
+    _standalone_label: ($) => seq(choice($._label, alias($._name, $.label)), optional($.comment)),
 
     _standalone_comment: ($) => prec(-1, seq(optional($._ws), $.comment)),
 
@@ -650,7 +624,7 @@ module.exports = grammar({
         $.symbol_assignment,
         $.offset_definition,
         $.register_definition,
-        $.register_list_definition
+        $.register_list_definition,
       ),
 
     _statement: ($) =>
@@ -668,9 +642,9 @@ module.exports = grammar({
           $.include_dir,
           $.external_definition,
           $.external_reference,
-          $._data
+          $._data,
         ),
-        optional($._end_line)
+        optional($._end_line),
       ),
 
     _block: ($) => choice($.repeat, $.conditional, $.rem, $.end),
@@ -681,16 +655,11 @@ module.exports = grammar({
     // Labels:
     //----------------------------------------------------------------------
 
-    _label: ($) =>
-      choice(alias($._label_definition, $.label), $.external_label),
+    _label: ($) => choice(alias($._label_definition, $.label), $.external_label),
 
     _name: ($) => field("name", $._identifier),
 
-    _label_definition: ($) =>
-      choice(
-        seq($._label_colon, optional($._ws)),
-        seq($._name, $._ws),
-      ),
+    _label_definition: ($) => choice(seq($._label_colon, optional($._ws)), seq($._name, $._ws)),
 
     // colon required with leading whitespace
     _label_colon: ($) => seq(optional($._ws), $._name, ":"),
@@ -702,19 +671,21 @@ module.exports = grammar({
     // Comments:
     //----------------------------------------------------------------------
 
-    comment: ($) => choice($._comment_star, $._comment_semi, $._comment_pipe, $._positional_comment),
-
-    _comment_semi: () => token(prec(1, /;[^\n\r]*/)),
-    _comment_pipe: () => token(prec(1, /\|[^\n\r]*/)),
-    _comment_star: () => token(prec(1, /\*[^\n\r]*/)),
-    _positional_comment: () => token(prec(-1, /[^\n\r]+/)),
+    comment: ($) => choice($._comment_star, $._comment_semi, $._comment_pipe),
+    _comment_semi: () => /;[^\n\r]*/,
+    _comment_star: () => /\*[^\n\r]*/,
+    // GNU as comment. Only at the start of a line: after an operand `|` is a binary or, and a comment
+    // after whitespace is already a positional comment.
+    _comment_pipe: () => /\|[^\n\r]*/,
 
     _end_line: ($) =>
       choice(
-        alias($._comment_semi, $.comment),
-        alias($._comment_pipe, $.comment),
-        seq(optional($._ws), alias($._comment_star, $.comment)),
-        seq($._ws, alias($._positional_comment, $.comment))
+        seq(optional($._ws), alias($._comment_semi, $.comment)),
+        // Start comment must have whitespace to avoid conflict with multiplication operator
+        // TODO: would be better if whitepace didn't form part of comment pattern
+        // This would be handled by positional comment if I could get precedence right
+        alias(/\s+\*.+/, $.comment),
+        seq($._ws, alias(/[^\r\n]+/, $.comment)), // Positional comment - any chars allowed after statement
       ),
 
     //----------------------------------------------------------------------
@@ -723,66 +694,39 @@ module.exports = grammar({
 
     // instructions:
 
-    _instruction_mnemonic_op: ($) =>
-      alias(mnemonicChoice(instructions), $.instruction_mnemonic),
-    _instruction_mnemonic_noop: ($) =>
-      alias(mnemonicChoice(instructionsNoOperands), $.instruction_mnemonic),
+    _instruction_mnemonic_op: ($) => alias(mnemonicChoice(instructions), $.instruction_mnemonic),
+    _instruction_mnemonic_noop: ($) => alias(mnemonicChoice(instructionsNoOperands), $.instruction_mnemonic),
 
     // directives:
 
-    _data_constant_mnemonic: ($) =>
-      alias(mnemonicChoice(["dc", "dr"]), $.directive_mnemonic),
-    _data_constant_short_mnemonic: ($) =>
-      alias(mnemonicChoice(["db", "dw", "dl"]), $.directive_mnemonic),
-    _data_space_mnemonic: ($) =>
-      alias(mnemonicChoice(["dcb", "blk"]), $.directive_mnemonic),
-    _data_space_short_mnemonic: ($) =>
-      alias(caseInsensitive("ds"), $.directive_mnemonic),
-    _directive_mnemonic_noop: ($) =>
-      alias(mnemonicChoice(directiveNoOperands), $.directive_mnemonic),
-    _directive_mnemonic_op: ($) =>
-      alias(mnemonicChoice(directives), $.directive_mnemonic),
-    _external_definition_mnemonic: ($) =>
-      alias(mnemonicChoice(["xdef", "public", "weak"]), $.directive_mnemonic),
-    _external_reference_mnemonic: ($) =>
-      alias(mnemonicChoice(["xref", "nref"]), $.directive_mnemonic),
-    _incbin_mnemonic: ($) =>
-      alias(caseInsensitive("incbin"), $.directive_mnemonic),
-    _incdir_mnemonic: ($) =>
-      alias(caseInsensitive("incdir"), $.directive_mnemonic),
-    _include_mnemonic: ($) =>
-      alias(caseInsensitive("include"), $.directive_mnemonic),
-    _register_definition_mnemonic: ($) =>
-      alias(mnemonicChoice(["equr", "fequr"]), $.directive_mnemonic),
+    _data_constant_mnemonic: ($) => alias(mnemonicChoice(["dc", "dr"]), $.directive_mnemonic),
+    _data_constant_short_mnemonic: ($) => alias(mnemonicChoice(["db", "dw", "dl"]), $.directive_mnemonic),
+    _data_space_mnemonic: ($) => alias(mnemonicChoice(["dcb", "blk"]), $.directive_mnemonic),
+    _data_space_short_mnemonic: ($) => alias(caseInsensitive("ds"), $.directive_mnemonic),
+    _directive_mnemonic_noop: ($) => alias(mnemonicChoice(directiveNoOperands), $.directive_mnemonic),
+    _directive_mnemonic_op: ($) => alias(mnemonicChoice(directives), $.directive_mnemonic),
+    _external_definition_mnemonic: ($) => alias(mnemonicChoice(["xdef", "public", "weak"]), $.directive_mnemonic),
+    _external_reference_mnemonic: ($) => alias(mnemonicChoice(["xref", "nref"]), $.directive_mnemonic),
+    _incbin_mnemonic: ($) => alias(caseInsensitive("incbin"), $.directive_mnemonic),
+    _incdir_mnemonic: ($) => alias(caseInsensitive("incdir"), $.directive_mnemonic),
+    _include_mnemonic: ($) => alias(caseInsensitive("include"), $.directive_mnemonic),
+    _register_definition_mnemonic: ($) => alias(mnemonicChoice(["equr", "fequr"]), $.directive_mnemonic),
     _register_list_definition_mnemonic: ($) =>
-      alias(
-        mnemonicChoice(["equrl", "fequrl", "reg", "freg"]),
-        $.directive_mnemonic
-      ),
+      alias(mnemonicChoice(["equrl", "fequrl", "reg", "freg"]), $.directive_mnemonic),
     _rs_mnemonic: ($) => alias(caseInsensitive("rs"), $.directive_mnemonic),
-    _section_mnemonic: ($) =>
-      alias(caseInsensitive("section"), $.directive_mnemonic),
-    _symbol_assignment_mnemonic: ($) =>
-      alias(caseInsensitive("set"), $.directive_mnemonic),
-    _symbol_definition_mnemonic: ($) =>
-      alias(mnemonicChoice(["equ", "fequ"]), $.directive_mnemonic),
+    _section_mnemonic: ($) => alias(caseInsensitive("section"), $.directive_mnemonic),
+    _symbol_assignment_mnemonic: ($) => alias(caseInsensitive("set"), $.directive_mnemonic),
+    _symbol_definition_mnemonic: ($) => alias(mnemonicChoice(["equ", "fequ"]), $.directive_mnemonic),
 
     // control:
 
-    _conditional_mnemonic_exp: ($) =>
-      alias(mnemonicChoice(conditionalExp), $.control_mnemonic),
-    _conditional_mnemonic_noop: ($) =>
-      alias(mnemonicChoice(conditionalNoop), $.control_mnemonic),
-    _conditional_mnemonic_comp: ($) =>
-      alias(mnemonicChoice(conditionalComp), $.control_mnemonic),
-    _conditional_mnemonic_symbol: ($) =>
-      alias(mnemonicChoice(conditionalSymbol), $.control_mnemonic),
-    _conditional_mnemonic_inline: ($) =>
-      alias(caseInsensitive("iif"), $.control_mnemonic),
-    _else_mnemonic: ($) =>
-      alias(mnemonicChoice(["else", "elseif"]), $.control_mnemonic),
-    _endif_mnemonic: ($) =>
-      alias(mnemonicChoice(["endif", "endc"]), $.control_mnemonic),
+    _conditional_mnemonic_exp: ($) => alias(mnemonicChoice(conditionalExp), $.control_mnemonic),
+    _conditional_mnemonic_noop: ($) => alias(mnemonicChoice(conditionalNoop), $.control_mnemonic),
+    _conditional_mnemonic_comp: ($) => alias(mnemonicChoice(conditionalComp), $.control_mnemonic),
+    _conditional_mnemonic_symbol: ($) => alias(mnemonicChoice(conditionalSymbol), $.control_mnemonic),
+    _conditional_mnemonic_inline: ($) => alias(caseInsensitive("iif"), $.control_mnemonic),
+    _else_mnemonic: ($) => alias(mnemonicChoice(["else", "elseif"]), $.control_mnemonic),
+    _endif_mnemonic: ($) => alias(mnemonicChoice(["endif", "endc"]), $.control_mnemonic),
     _macro_mnemonic: ($) => alias(caseInsensitive("macro"), $.control_mnemonic),
     _endm_mnemonic: ($) => alias(caseInsensitive("endm"), $.control_mnemonic),
     _rem_mnemonic: ($) => alias(caseInsensitive("rem"), $.control_mnemonic),
@@ -799,7 +743,7 @@ module.exports = grammar({
         field("mnemonic", alias(caseInsensitive("opt"), $.directive_mnemonic)),
 
         $._ws,
-        field("options", $.option_list)
+        field("options", $.option_list),
       ),
 
     option_list: ($) => listSep($.option, $._sep),
@@ -827,7 +771,7 @@ module.exports = grammar({
           "notype",
           "nowarn",
           "noxdebug",
-        ].map(caseInsensitive)
+        ].map(caseInsensitive),
       ),
 
     // Instruction:
@@ -839,26 +783,21 @@ module.exports = grammar({
           seq(
             field("mnemonic", $._instruction_mnemonic_op),
             optional(seq(".", field("size", $._size))),
-            seq($._ws, field("operands", $.operand_list))
+            seq($._ws, field("operands", $.operand_list)),
           ),
           // Instruction with no operands
-          seq(
-            field("mnemonic", $._instruction_mnemonic_noop),
-            optional(seq(".", field("size", $._size)))
-          )
-        )
+          seq(field("mnemonic", $._instruction_mnemonic_noop), optional(seq(".", field("size", $._size)))),
+        ),
       ),
 
     operand_list: ($) => listSep($._operand, $._sep),
-    _operand: ($) =>
-      choice($._effective_address, $.register_list, $._expression),
+    _operand: ($) => choice($._effective_address, $.register_list, $._expression),
 
-    argument_list: ($) => listSep(
-      choice($.quoted_arg, $._operand),
-      $._sep),
+    argument_list: ($) => listSep(choice($.quoted_arg, $._operand), $._sep),
 
     _argument: ($) =>
-      prec(1,
+      prec(
+        1,
         choice(
           $._effective_address,
           $.register_list,
@@ -867,11 +806,11 @@ module.exports = grammar({
           $.unary_expression,
           $.binary_expression,
           $.parenthesized_expression,
-          $._identifier),
+          $._identifier,
+        ),
       ),
 
-    quoted_arg: ($) =>
-      seq('<', listSep($._argument, $._sep), '>'),
+    quoted_arg: ($) => seq("<", listSep($._argument, $._sep), ">"),
 
     _size: ($) => choice($.size, $.macro_arg),
     size: () => /[bwlsdxqBWLSDXQ]/,
@@ -883,17 +822,14 @@ module.exports = grammar({
     directive: ($) =>
       prec.right(
         choice(
-          seq(
-            field("mnemonic", $._directive_mnemonic_noop),
-            optional(seq(".", field("size", $._size)))
-          ),
+          seq(field("mnemonic", $._directive_mnemonic_noop), optional(seq(".", field("size", $._size)))),
           seq(
             field("mnemonic", $._directive_mnemonic_op),
             optional(seq(".", field("size", $._size))),
             $._ws,
-            field("operands", $.operand_list)
-          )
-        )
+            field("operands", $.operand_list),
+          ),
+        ),
       ),
 
     // section
@@ -909,19 +845,11 @@ module.exports = grammar({
             seq(
               $._sep,
               field("type", $.section_type),
-              optional(
-                seq(
-                  $._sep,
-                  field(
-                    "memory_type",
-                    choice($.memory_type, $._numeric_literal)
-                  )
-                )
-              ),
-              optional($._sep)
-            )
-          )
-        )
+              optional(seq($._sep, field("memory_type", choice($.memory_type, $._numeric_literal)))),
+              optional($._sep),
+            ),
+          ),
+        ),
       ),
 
     // includes
@@ -938,9 +866,9 @@ module.exports = grammar({
             $._sep,
             field("offset", $._expression),
             optional(seq(",", field("length", $._expression))),
-            optional($._sep)
-          )
-        )
+            optional($._sep),
+          ),
+        ),
       ),
 
     path: ($) => choice(/[^"'\s,]+/, $.string_literal),
@@ -952,14 +880,11 @@ module.exports = grammar({
     data_constant: ($) =>
       seq(
         choice(
-          seq(
-            field("mnemonic", $._data_constant_mnemonic),
-            optional(seq(".", field("size", $._size)))
-          ),
-          field("mnemonic", $._data_constant_short_mnemonic)
+          seq(field("mnemonic", $._data_constant_mnemonic), optional(seq(".", field("size", $._size)))),
+          field("mnemonic", $._data_constant_short_mnemonic),
         ),
         $._ws,
-        field("values", $.expression_list)
+        field("values", $.expression_list),
       ),
 
     data_space: ($) =>
@@ -968,7 +893,7 @@ module.exports = grammar({
           field("mnemonic", $._data_space_short_mnemonic),
           optional(seq(".", field("size", $._size))),
           $._ws,
-          field("length", $._expression)
+          field("length", $._expression),
         ),
         seq(
           field("mnemonic", $._data_space_mnemonic),
@@ -976,8 +901,8 @@ module.exports = grammar({
           $._ws,
           field("length", $._expression),
           optional(seq($._sep, field("fill", $._expression))),
-          optional($._sep)
-        )
+          optional($._sep),
+        ),
       ),
 
     // Macro call:
@@ -987,9 +912,9 @@ module.exports = grammar({
         seq(
           field("name", $._identifier_nodot),
           optional(seq(".", field("qualifier", $._expression))),
-          optional(seq($._ws, field("arguments", $.argument_list))),
-          optional($._ws)
-        )
+          // Whitespace with no arguments after it belongs to the call
+          optional(seq($._ws, optional(field("arguments", $.argument_list)))),
+        ),
       ),
 
     //----------------------------------------------------------------------
@@ -1007,7 +932,7 @@ module.exports = grammar({
         optional(seq(field("body", $.element_list), $._nl)),
         $._start_line,
         $._endr_mnemonic,
-        optional($._end_line)
+        optional($._end_line),
       ),
 
     conditional: ($) =>
@@ -1018,48 +943,28 @@ module.exports = grammar({
           seq(
             field("consequent", $.element_list),
             $._nl,
-            optional(
-              seq(
-                $._conditional_block_else,
-                field("alternate", $.element_list),
-                $._nl
-              )
-            )
-          )
+            optional(seq($._conditional_block_else, field("alternate", $.element_list), $._nl)),
+          ),
         ),
         $._conditional_block_end,
-        optional($._end_line)
+        optional($._end_line),
       ),
 
-    _conditional_block_else: ($) =>
-      prec.dynamic(
-        1,
-        seq($._start_line, $._else_mnemonic, optional($._end_line), $._nl)
-      ),
+    _conditional_block_else: ($) => prec.dynamic(1, seq($._start_line, $._else_mnemonic, optional($._end_line), $._nl)),
 
     _conditional_block_start: ($) =>
       seq(
-        choice(
-          $._conditional_expression,
-          $._conditional_noop,
-          $._conditional_comparison,
-          $._conditional_symbol
-        ),
+        choice($._conditional_expression, $._conditional_noop, $._conditional_comparison, $._conditional_symbol),
         optional($._end_line),
-        $._nl
+        $._nl,
       ),
 
     _conditional_block_end: ($) => seq($._start_line, $._endif_mnemonic),
 
     _conditional_expression: ($) =>
-      seq(
-        field("mnemonic", $._conditional_mnemonic_exp),
-        $._ws,
-        field("test", $._expression)
-      ),
+      seq(field("mnemonic", $._conditional_mnemonic_exp), $._ws, field("test", $._expression)),
 
-    _conditional_noop: ($) =>
-      seq(field("mnemonic", $._conditional_mnemonic_noop)),
+    _conditional_noop: ($) => seq(field("mnemonic", $._conditional_mnemonic_noop)),
 
     _conditional_comparison: ($) =>
       seq(
@@ -1068,15 +973,11 @@ module.exports = grammar({
         field("left", $._expression),
         $._sep,
         field("right", $._expression),
-        optional($._sep)
+        optional($._sep),
       ),
 
     _conditional_symbol: ($) =>
-      seq(
-        field("mnemonic", $._conditional_mnemonic_symbol),
-        $._ws,
-        field("test", $._identifier)
-      ),
+      seq(field("mnemonic", $._conditional_mnemonic_symbol), $._ws, field("test", $._identifier)),
 
     conditional_instruction: ($) =>
       seq(
@@ -1084,7 +985,7 @@ module.exports = grammar({
         $._ws,
         field("test", $._expression),
         $._ws,
-        field("consequent", $.instruction)
+        field("consequent", $.instruction),
       ),
 
     rem: ($) =>
@@ -1095,11 +996,10 @@ module.exports = grammar({
         $._nl,
         alias(repeat(seq(repeat(/[^\n]/), $._nl)), $.comment),
         alias(/\s+erem/i, $.control_mnemonic),
-        optional($._end_line)
+        optional($._end_line),
       ),
 
-    end: ($) =>
-      prec.right(seq($._start_line, $._end_mnemonic, listSep(/.*/, $._nl))),
+    end: ($) => prec.right(seq($._start_line, $._end_mnemonic, listSep(/.*/, $._nl))),
 
     macro_definition: ($) =>
       prec(
@@ -1107,15 +1007,15 @@ module.exports = grammar({
         seq(
           choice(
             seq($._label_definition, $._macro_mnemonic),
-            seq($._ws, $._macro_mnemonic, $._ws, field("name", $.symbol))
+            seq($._ws, $._macro_mnemonic, $._ws, field("name", $.symbol)),
           ),
           optional($._end_line),
           $._nl,
           optional(seq(field("body", $.element_list), $._nl)),
           $._start_line,
           $._endm_mnemonic,
-          optional($._end_line)
-        )
+          optional($._end_line),
+        ),
       ),
 
     //----------------------------------------------------------------------
@@ -1128,20 +1028,16 @@ module.exports = grammar({
         seq(
           choice($._label_definition, $._name),
           choice(
-            seq(
-              "=",
-              optional(seq(".", field("size", alias(/[sdxpSDXP]/, $.size)))),
-              optional($._ws)
-            ),
+            seq("=", optional(seq(".", field("size", alias(/[sdxpSDXP]/, $.size)))), optional($._ws)),
             seq(
               field("mnemonic", $._symbol_definition_mnemonic),
               optional(seq(".", field("size", alias(/[sdxpSDXP]/, $.size)))),
-              $._ws
-            )
+              $._ws,
+            ),
           ),
           field("value", $._expression),
-          optional($._end_line)
-        )
+          optional($._end_line),
+        ),
       ),
 
     symbol_assignment: ($) =>
@@ -1152,8 +1048,8 @@ module.exports = grammar({
           $._symbol_assignment_mnemonic,
           optional($._ws),
           field("value", $._expression),
-          optional($._end_line)
-        )
+          optional($._end_line),
+        ),
       ),
 
     offset_definition: ($) =>
@@ -1165,8 +1061,8 @@ module.exports = grammar({
           optional(seq(".", field("size", $._size))),
           $._ws,
           field("length", $._expression),
-          optional($._end_line)
-        )
+          optional($._end_line),
+        ),
       ),
 
     register_definition: ($) =>
@@ -1176,17 +1072,9 @@ module.exports = grammar({
           $._label_definition,
           field("mnemonic", $._register_definition_mnemonic),
           optional($._ws),
-          field(
-            "value",
-            choice(
-              $.data_register,
-              $.address_register,
-              $.float_register,
-              $.named_register
-            )
-          ),
-          optional($._end_line)
-        )
+          field("value", choice($.data_register, $.address_register, $.float_register, $.named_register)),
+          optional($._end_line),
+        ),
       ),
 
     register_list_definition: ($) =>
@@ -1197,23 +1085,15 @@ module.exports = grammar({
           field("mnemonic", $._register_list_definition_mnemonic),
           optional($._ws),
           field("value", choice($.register_list)),
-          optional($._end_line)
-        )
+          optional($._end_line),
+        ),
       ),
 
     external_definition: ($) =>
-      seq(
-        field("mnemonic", $._external_definition_mnemonic),
-        $._ws,
-        field("symbols", $.symbol_list)
-      ),
+      seq(field("mnemonic", $._external_definition_mnemonic), $._ws, field("symbols", $.symbol_list)),
 
     external_reference: ($) =>
-      seq(
-        field("mnemonic", $._external_reference_mnemonic),
-        $._ws,
-        field("symbols", $.symbol_list)
-      ),
+      seq(field("mnemonic", $._external_reference_mnemonic), $._ws, field("symbols", $.symbol_list)),
 
     //----------------------------------------------------------------------
     // Effective addresses:
@@ -1228,7 +1108,8 @@ module.exports = grammar({
         $.indirect_address_postinc,
         $.indirect_address_predec,
         $.offset_address,
-        $.offset_address_idx
+        $.offset_address_idx,
+        $.memory_indirect,
       ),
 
     immediate_value: ($) => seq("#", field("value", $._expression)),
@@ -1236,16 +1117,12 @@ module.exports = grammar({
     absolute_value: ($) =>
       choice(
         seq(field("value", $._expression), ".", field("size", $._size)),
-        seq("(", field("value", $._expression), ").", field("size", $._size))
+        seq("(", field("value", $._expression), ").", field("size", $._size)),
+        // A register cannot be an absolute address, so here its name is a symbol
+        seq("(", field("value", alias($.named_register, $.symbol)), ").", field("size", $._size)),
       ),
 
-    _register: ($) =>
-      choice(
-        $.named_register,
-        $.data_register,
-        $.address_register,
-        $.float_register
-      ),
+    _register: ($) => choice($.named_register, $.data_register, $.address_register, $.float_register),
 
     named_register: () => choice(...registerNames.map(caseInsensitive)),
 
@@ -1253,11 +1130,7 @@ module.exports = grammar({
     address_register: () => /[aA][0-7]/,
     float_register: () => /[fF][pP][0-7]/,
 
-    _address: ($) =>
-      field(
-        "register",
-        choice($.address_register, $.named_register, $._identifier)
-      ),
+    _address: ($) => field("register", choice($.address_register, $.named_register, $._identifier)),
 
     indirect_address: ($) => prec(2, seq("(", $._address, ")")),
 
@@ -1268,7 +1141,7 @@ module.exports = grammar({
     offset_address: ($) =>
       choice(
         seq("(", field("offset", $._expression), ",", $._address, ")"),
-        seq(field("offset", $._expression), "(", $._address, ")")
+        seq(field("offset", $._expression), "(", $._address, ")"),
       ),
 
     offset_address_idx: ($) =>
@@ -1278,53 +1151,71 @@ module.exports = grammar({
           seq(
             "(",
             field("offset", choice($._expression, $._identifier)),
+            optional(seq(".", field("size", $._size))),
             ",",
             $._address,
             ",",
             field("idx", $.idx),
-            ")"
+            ")",
           ),
-          seq(
-            optional(field("offset", $._expression)),
-            "(",
-            $._address,
-            ",",
-            field("idx", $.idx),
-            ")"
-          )
-        )
+          seq(optional(field("offset", $._expression)), "(", $._address, ",", field("idx", $.idx), ")"),
+          // 68020+: the base register is suppressed
+          seq("(", optional(seq($._displacement, ",")), field("idx", alias($._data_index, $.idx)), ")"),
+        ),
       ),
+
+    _displacement: ($) => seq(field("offset", $._expression), optional(seq(".", field("size", $._size)))),
+
+    // 68020+ memory indirect: ([bd,An,Xn],od) is preindexed, ([bd,An],Xn,od) postindexed.
+    // Every part is optional. The index is a register, so a name after `]` is the outer displacement.
+    memory_indirect: ($) =>
+      prec.dynamic(
+        1,
+        seq(
+          "(",
+          "[",
+          choice(
+            $._base_displacement,
+            seq(
+              optional(seq($._base_displacement, ",")),
+              field("register", choice($.address_register, $.named_register)),
+              optional(seq(",", field("idx", alias($._register_index, $.idx)))),
+            ),
+            seq(optional(seq($._base_displacement, ",")), field("idx", alias($._data_index, $.idx))),
+          ),
+          "]",
+          optional(seq(",", field("idx", alias($._register_index, $.idx)))),
+          optional(seq(",", $._outer_displacement)),
+          ")",
+        ),
+      ),
+
+    _base_displacement: ($) =>
+      seq(field("base_displacement", $._expression), optional(seq(".", field("size", $._size)))),
+
+    _outer_displacement: ($) =>
+      seq(field("outer_displacement", $._expression), optional(seq(".", field("size", $._size)))),
+
+    _data_index: ($) => indexRegister($, $.data_register),
+
+    _register_index: ($) => indexRegister($, choice($.data_register, $.address_register, $.named_register)),
 
     idx: ($) =>
       seq(
-        field(
-          "register",
-          choice(
-            $.data_register,
-            $.address_register,
-            $.named_register,
-            $._identifier
-          )
-        ),
+        field("register", choice($.data_register, $.address_register, $.named_register, $._identifier)),
         optional(seq(".", field("size", $._size))),
-        optional(seq("*", field("scale", $._expression)))
+        optional(seq("*", field("scale", $._expression))),
       ),
 
     //----------------------------------------------------------------------
     // Register lists:
     //----------------------------------------------------------------------
 
-    register_list: ($) =>
-      seq($._register_list_item, repeat(seq("/", $._register_list_item))),
+    register_list: ($) => seq($._register_list_item, repeat(seq("/", $._register_list_item))),
 
     _register_list_item: ($) => prec(-1, choice($.register_range, $._register)),
 
-    register_range: ($) =>
-      seq(
-        field("from", $._register),
-        "-",
-        field("to", choice($._register, $.register_number))
-      ),
+    register_range: ($) => seq(field("from", $._register), "-", field("to", choice($._register, $.register_number))),
 
     register_number: () => /[0-7]/,
 
@@ -1339,21 +1230,17 @@ module.exports = grammar({
         $.unary_expression,
         $.binary_expression,
         $.parenthesized_expression,
-        $._identifier
+        $._identifier,
       ),
 
     expression_list: ($) => listSep($._expression, $._sep),
 
-    parenthesized_expression: ($) =>
-      choice(seq("(", $._expression, ")"), seq("[", $._expression, "]")),
+    parenthesized_expression: ($) => choice(seq("(", $._expression, ")"), seq("[", $._expression, "]")),
 
     unary_expression: ($) =>
       prec(
         PREC.unary,
-        seq(
-          field("operator", alias(choice("+", "-", "!", "~"), $.operator)),
-          field("operand", $._expression)
-        )
+        seq(field("operator", alias(choice("+", "-", "!", "~"), $.operator)), field("operand", $._expression)),
       ),
 
     binary_expression: ($) =>
@@ -1363,31 +1250,26 @@ module.exports = grammar({
             i,
             seq(
               field("left", $._expression),
-              field("operator", alias(token(seq(optional(/[ \t]+/), operator, optional(/[ \t]+/))), $.operator)),
-              field("right", $._expression)
-            )
-          )
-        )
+              field("operator", alias(operator, $.operator)),
+              field("right", $._expression),
+            ),
+          ),
+        ),
       ),
 
     // Literals
 
-    _numeric_literal: ($) =>
-      choice(
-        $.hexadecimal_literal,
-        $.binary_literal,
-        $.octal_literal,
-        $.decimal_literal
-      ),
+    _numeric_literal: ($) => choice($.hexadecimal_literal, $.binary_literal, $.octal_literal, $.decimal_literal),
 
     hexadecimal_literal: () => /\$[0-9A-Fa-z]+/,
     binary_literal: () => /%[01]+/,
     octal_literal: () => /@[0-7]+/,
-    decimal_literal: () =>
-      prec.left(choice(/\d+/, seq(optional(/\d+/), ".", /\d+/))),
+    decimal_literal: () => prec.left(choice(/\d+/, seq(optional(/\d+/), ".", /\d+/))),
 
     string_literal: ($) =>
       choice(
+        // A lone backslash is a character, as in #'\'. The longer match keeps '\'' and '\'abc' escapes.
+        token(/'\\'([a-zA-Z0-9_][^'\n]*'|')?/),
         // Single quoted
         seq(
           "'",
@@ -1395,17 +1277,13 @@ module.exports = grammar({
             choice(
               prec(1, /[^'\n\\]+/), // Normal chars
               "''", // Repeat quote escape
-              $._string_escape_codes
-            )
+              $._string_escape_codes,
+            ),
           ),
-          "'"
+          "'",
         ),
         // Double quoted
-        seq(
-          '"',
-          repeat(choice(prec(1, /[^"\n\\]+/), '""', $._string_escape_codes)),
-          '"'
-        )
+        seq('"', repeat(choice(prec(1, /[^"\n\\]+/), '""', $._string_escape_codes)), '"'),
       ),
 
     _string_escape_codes: ($) =>
@@ -1413,23 +1291,23 @@ module.exports = grammar({
         /\\[\\bfnrt"'e]/, // Single char escape codes
         /\\[0-7]+/, // Octal character code
         /\\[xX][0-9a-f]+/, // Hex charcter code
-        $.macro_arg
+        $.macro_arg,
       ),
 
     //----------------------------------------------------------------------
     // Identifiers
     //----------------------------------------------------------------------
 
-    _identifier: ($) =>
-      choice($.symbol, $.interpolated, $.macro_arg, $._builtin),
+    _identifier: ($) => choice($.symbol, $.interpolated, $.macro_arg, $._builtin),
 
-    _identifier_nodot: ($) =>
-      choice(alias($.symbol_no_dot, $.symbol), $.interpolated, $.macro_arg, $._builtin),
+    _identifier_nodot: ($) => choice(alias($.symbol_no_dot, $.symbol), $.interpolated, $.macro_arg, $._builtin),
 
     macro_arg: () =>
       choice(
-        /[0-9]/,
+        /\\[0-9]/,
         "\\@",
+        // The macro counter as written in a source that a preprocessor reads first
+        "\\\\@",
         "\\@!",
         "\\@?",
         "\\@@",
@@ -1440,7 +1318,7 @@ module.exports = grammar({
         "\\-",
         /\\\.?[a-zA-Z][a-zA-Z0-9_]*/,
         /\\\$\.?[a-zA-Z][a-zA-Z0-9_]*/,
-        /\\<[^>]+>/
+        /\\<[^>]+>/,
       ),
 
     // Symbol containing one or more macro args
@@ -1449,15 +1327,11 @@ module.exports = grammar({
       prec.right(
         1,
         seq(
-          optional("."),
-          optional($._symbol_chars),
-          repeat1(
-            prec.right(-1,
-              seq($.macro_arg, optional($._symbol_chars))
-            ),
-          ),
-          optional("$")
-        )
+          // A numbered local label such as .1\@ starts like a decimal number
+          choice(seq(optional("."), optional($._symbol_chars)), $.decimal_literal),
+          repeat1(prec.right(-1, seq($.macro_arg, optional($._symbol_chars)))),
+          optional("$"),
+        ),
       ),
 
     _builtin: ($) => choice($.reptn, $.carg, $.narg, $.pc),
@@ -1467,14 +1341,8 @@ module.exports = grammar({
     pc: () => "*",
 
     symbol_list: ($) => listSep($.symbol, $._sep),
-    symbol_no_dot: ($) =>
-      prec.right(
-        seq(optional("."), $._symbol_chars, optional("$"))
-      ),
-    symbol: ($) =>
-      prec.right(
-        seq(repeat1(seq(optional("."), $._symbol_chars)), optional("$"))
-      ),
+    symbol_no_dot: ($) => prec.right(seq(optional("."), $._symbol_chars, optional("$"))),
+    symbol: ($) => prec.right(seq(repeat1(seq(optional("."), $._symbol_chars)), optional("$"))),
     _symbol_chars: () => /([a-zA-Z0-9_%]|(\\?\\\.))+/,
 
     //----------------------------------------------------------------------
@@ -1486,6 +1354,14 @@ module.exports = grammar({
     _nl: () => /([ \t]*(\r\n|\n|\r))+/,
   },
 });
+
+function indexRegister($, register) {
+  return seq(
+    field("register", register),
+    optional(seq(".", field("size", $._size))),
+    optional(seq("*", field("scale", $._expression))),
+  );
+}
 
 function listSep(rule, sep = ",") {
   return seq(repeat(seq(rule, sep)), rule, optional(sep));
@@ -1503,5 +1379,5 @@ function caseInsensitive(keyword) {
 }
 
 function mnemonicChoice(options) {
-  return caseInsensitive(options.join("|"));
+  return choice(...options.map(caseInsensitive));
 }
